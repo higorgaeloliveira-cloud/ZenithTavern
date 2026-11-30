@@ -12,6 +12,8 @@ on:
     paths-ignore:
       - 'dist/**'
       - '.github/**'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       force:
