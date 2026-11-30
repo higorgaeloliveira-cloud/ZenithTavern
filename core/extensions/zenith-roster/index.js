@@ -176,7 +176,7 @@ async function connect() {
     });
 }
 
-async async function closeConnection() {
+async function closeConnection() {
     say('ROSTER SEQUENCE COMPLETE.');
     await wait(150);
 }
@@ -443,7 +443,7 @@ function close() {
 function mount() {
     if (document.getElementById('zenith_roster_btn')) return;
     const button = h('div', { id: 'zenith_roster_btn', class: 'drawer', onclick: () => (root ? close() : open()) },
-        h('div', { class: 'drawer-toggle' }, h('div', { class: 'drawer-icon fa-solid fa-cloud-arrow-down fa-fw closedIcon', title: 'Roster-Downloader' })));
+        h('div', { class: 'drawer-toggle' }, h('div', { class: 'drawer-icon fa-solid fa-users fa-fw closedIcon', title: 'Zenith Roster — download, update, and manage characters' })));
     // between the Music player and the Character List
     const list = document.getElementById('rightNavHolder');
     const music = document.getElementById('zenith_music_btn');
