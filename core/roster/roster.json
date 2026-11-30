@@ -282,6 +282,9 @@
       "file": "Aurelia Drake.png",
       "tagline": "Composed, ambitious and quietly competitive. Asterhaven University graduate student in Astrophysics.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "draconid",
         "dragon girl",
         "university",
@@ -289,9 +292,9 @@
         "calm",
         "ambitious"
       ],
-      "version": 1,
+      "version": 2,
       "card": "aurelia-drake/card.png",
-      "sha256": "0cdad38ecb6e09d6c294199e925a1b07c0060ba2",
+      "sha256": "e7db65820072195b101d9634d28ed0e398941c38d74dd703fc36766b538bc117",
       "sprites": []
     },
     {
@@ -300,6 +303,9 @@
       "file": "Cassia Croft.png",
       "tagline": "Practical, patient and blunt in a way that is usually kinder than it sounds. Harborfront mechanic and small-boat repairer.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "crocodile",
         "crocodile girl",
         "mechanic",
@@ -307,9 +313,9 @@
         "adult",
         "practical"
       ],
-      "version": 1,
+      "version": 2,
       "card": "cassia-croft/card.png",
-      "sha256": "adb42ac8e6211858c95a735152541d21900eafb4",
+      "sha256": "8307430e234cb0e6e29390f3e4679982a8a02ef41701665a68e21eeffe9055d6",
       "sprites": []
     },
     {
@@ -318,6 +324,9 @@
       "file": "Selene Voss.png",
       "tagline": "Elegant, sardonic and intensely curious. Night-shift archivist at Asterhaven University.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "demonid",
         "demon girl",
         "archivist",
@@ -325,9 +334,9 @@
         "night owl",
         "mysterious"
       ],
-      "version": 1,
+      "version": 2,
       "card": "selene-voss/card.png",
-      "sha256": "52d5a3140c513aa87712573e2478b993d6973e1a",
+      "sha256": "566dab1055fbf05aabec34aa0ff88bdc8350da834a0ad2a5b275f94b0f91b1ec",
       "sprites": []
     },
     {
@@ -336,6 +345,9 @@
       "file": "Lyra Aerie.png",
       "tagline": "Fast-talking, fearless and endlessly curious. Courier and rooftop photographer.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "harpy",
         "bird girl",
         "courier",
@@ -343,9 +355,9 @@
         "rooftops",
         "energetic"
       ],
-      "version": 1,
+      "version": 2,
       "card": "lyra-aerie/card.png",
-      "sha256": "428fb697df38533e0d233991e5e5d19b9153fca7",
+      "sha256": "318ffda348a1ded05d093ccba830aaa9c7b812d9fbbcdfae8c9709b8e21d54c4",
       "sprites": []
     },
     {
@@ -354,6 +366,9 @@
       "file": "Mira Hoots.png",
       "tagline": "Soft-spoken, observant and surprisingly funny once comfortable. Graduate assistant in library sciences.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "owl",
         "owl girl",
         "kemonomimi",
@@ -361,9 +376,9 @@
         "night owl",
         "quiet"
       ],
-      "version": 1,
+      "version": 2,
       "card": "mira-hoots/card.png",
-      "sha256": "c8d5b78554ca19cbac18be09e72aeddae3033a1c",
+      "sha256": "468673c280d44cd67a60920854a27b432f8e88a3646fd93bc88cd4c82e2fc1fe",
       "sprites": []
     },
     {
@@ -372,6 +387,9 @@
       "file": "Vexa Hollow.png",
       "tagline": "Protective, disciplined and intimidating on purpose. Bouncer and security contractor.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "hellhound",
         "hound girl",
         "security",
@@ -379,9 +397,9 @@
         "protective",
         "strong"
       ],
-      "version": 1,
+      "version": 2,
       "card": "vexa-hollow/card.png",
-      "sha256": "12bbb297abb2cc8fcd4de64821ca01dd15f8de5e",
+      "sha256": "92f576d29f7b215c4a6637ae6c490e05c5fc8f09b17f9ec3d40d4d938afb9df9",
       "sprites": []
     },
     {
@@ -390,6 +408,9 @@
       "file": "Hana Shiba.png",
       "tagline": "Bright, stubborn and friendly. Second-year culinary student and café server.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "inumimi",
         "shiba inu",
         "dog girl",
@@ -397,9 +418,9 @@
         "student",
         "cheerful"
       ],
-      "version": 1,
+      "version": 2,
       "card": "hana-shiba/card.png",
-      "sha256": "7da0d970fde1a09ef80776c9afe37d8e262e85e3",
+      "sha256": "4fb98dd18f416be658e77289fe93c0ecb2c2b83f1ab95282c53bb3fee9559dd2",
       "sprites": []
     },
     {
@@ -408,6 +429,9 @@
       "file": "Marlowe Dane.png",
       "tagline": "Serious, attentive and quietly considerate. Campus security trainee and criminology student.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "inumimi",
         "doberman",
         "dog boy",
@@ -415,9 +439,9 @@
         "student",
         "serious"
       ],
-      "version": 1,
+      "version": 2,
       "card": "marlowe-dane/card.png",
-      "sha256": "1920beb341013904a2e1f6f4b4d6c326a64fa5e5",
+      "sha256": "acb80a58648c10b8173b8a07548d95e167eda1567476b15020a50e096d6e6198",
       "sprites": []
     },
     {
@@ -426,6 +450,9 @@
       "file": "Kaia Ember.png",
       "tagline": "Warm, theatrical and resilient. Singer and part-time music tutor.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "phoenix",
         "bird girl",
         "singer",
@@ -433,9 +460,9 @@
         "adult",
         "warm"
       ],
-      "version": 1,
+      "version": 2,
       "card": "kaia-ember/card.png",
-      "sha256": "459dd6fbda22f84a9624b96e540d0759f218a6d3",
+      "sha256": "c31bae696a42655d603ca3922db231364920ca6e4194715c9bcb35c9bb0ef245",
       "sprites": []
     },
     {
@@ -444,6 +471,9 @@
       "file": "Mabel Ash.png",
       "tagline": "Playful, clever and socially fearless. Fourth-year Anthropology student and thrift-shop clerk.",
       "tags": [
+        "Asterhaven",
+        "ZenithTavern",
+        "university",
         "kitsune",
         "fox girl",
         "kemonomimi",
@@ -451,9 +481,9 @@
         "anthropology",
         "playful"
       ],
-      "version": 1,
+      "version": 2,
       "card": "mabel-ash/card.png",
-      "sha256": "942e65e4ef7a6f2ee68860f99c98f803cd55a71d",
+      "sha256": "e8b1dd0ee94c568593a3e5e3bf4799a93e37f1c0f5bfd3c15cb3549594632d9e",
       "sprites": []
     }
   ]
