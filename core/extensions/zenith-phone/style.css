@@ -135,3 +135,13 @@
 .zph-frame.zph-sel { border-color: var(--zenith-accent, #f5c451); outline: 2px solid #0f0f14; outline-offset: -4px; }
 .zph-reset { width: 100%; padding: 10px; border-radius: 10px; border: 0; background: #2a2a33; color: #ff6b6b; cursor: pointer; font-size: 14px; }
 .zph-about { text-align: center; opacity: .4; font-size: 12px; margin: 14px 0 0; }
+
+/* On phones, Zenith Phone becomes a true full-viewport interface rather than a scaled device mockup. */
+@media(max-width:700px){
+  .zph-wrap,.zph-wrap.zph-open{inset:0!important;top:0!important;right:0!important;left:0!important;width:100vw!important;height:100dvh!important;transform:none!important;transform-origin:center!important;--zph-scale:1!important}
+  .zph-phone{width:100vw!important;height:100dvh!important;border-radius:0!important;box-shadow:none!important}
+  .zph-screen{inset:0!important;border-radius:0!important}
+  .zph-side,.zph-silent,.zph-vol{display:none!important}
+  .zph-appscreen,.zph-appscreen::after{border-radius:0!important}
+  .zph-apphead{padding-top:48px}
+}
