@@ -19,8 +19,17 @@ const { spawnSync } = require('child_process');
 const dir = path.resolve(process.argv[2] || '');
 if (!process.argv[2] || !fs.existsSync(path.join(dir, 'character.json'))) { console.error('Usage: node tools/character-build.cjs <folder with character.json and portrait.png>'); process.exit(1); }
 const rec = JSON.parse(fs.readFileSync(path.join(dir, 'character.json'), 'utf8'));
-const portrait = path.join(dir, 'portrait.png');
-if (!fs.existsSync(portrait)) { console.error('portrait.png is missing in ' + dir); process.exit(1); }
+const sourcePortrait = path.join(dir, 'portrait.png');
+const rosterId = String(rec.id || path.basename(dir)).replace(/_/g, '-');
+const bundledCard = path.join(__dirname, '..', 'core', 'roster', rosterId, 'card.png');
+// A character may already have a generated card but no separate creator portrait.
+// Reuse that card's image data as the portrait source so the card can be rebuilt
+// with updated character.json metadata instead of stopping the entire release build.
+const portrait = fs.existsSync(sourcePortrait) ? sourcePortrait : bundledCard;
+if (!fs.existsSync(portrait)) {
+  console.error('portrait.png is missing in ' + dir + ' and no existing bundled card was found at ' + bundledCard);
+  process.exit(1);
+}
 if (!(Number(rec.identity?.age) >= 18)) { console.error(`Refusing to build "${rec.name}": the character must be a clear adult (18+). identity.age is ${rec.identity?.age}.`); process.exit(1); }
 
 const { describe } = require('./character-text.cjs');
