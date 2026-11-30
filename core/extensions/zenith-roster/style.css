@@ -151,3 +151,6 @@ body:not(.zenith-dev) #result_info { display: none !important; }
 .zr-remove { display:flex; align-items:center; gap:6px; align-self:stretch; justify-content:center; min-height:34px; margin-top:4px; padding:5px 9px; border:1px solid #d66b6b88; border-radius:7px; background:#8b252522; color:#ffaaaa; cursor:pointer; font-size:.78em; }
 .zr-remove:disabled { opacity:.45; pointer-events:none; }
 .zr-rremove { color:#ffaaaa; border-color:#d66b6b88; }
+
+/* List layout keeps its actions in the shared footer, not an empty side rail. */
+.zr-layout-list .zr-side { display: none; }
