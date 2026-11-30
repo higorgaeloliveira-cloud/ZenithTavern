@@ -146,3 +146,8 @@ body:not(.zenith-dev) #rm_ch_create_block #character_name_pole { pointer-events:
 body:not(.zenith-dev) #bulkEditButton, body:not(.zenith-dev) .bulkEditOptionElement { display: none !important; }
 /* token counts, the stats button and the "hide character panel" eye also sit above the editor */
 body:not(.zenith-dev) #result_info { display: none !important; }
+
+/* Explicit, always-visible local removal controls */
+.zr-remove { display:flex; align-items:center; gap:6px; align-self:stretch; justify-content:center; min-height:34px; margin-top:4px; padding:5px 9px; border:1px solid #d66b6b88; border-radius:7px; background:#8b252522; color:#ffaaaa; cursor:pointer; font-size:.78em; }
+.zr-remove:disabled { opacity:.45; pointer-events:none; }
+.zr-rremove { color:#ffaaaa; border-color:#d66b6b88; }
