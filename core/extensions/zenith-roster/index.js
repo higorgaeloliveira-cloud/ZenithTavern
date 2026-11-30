@@ -350,6 +350,7 @@ function drawBody() {
         }
     }
     ui.body.scrollTop = scroll;
+    requestAnimationFrame(() => { if (ui.body) ui.body.scrollTop = scroll; });
 }
 
 function drawTabs() {
@@ -379,7 +380,7 @@ function winClass() {
 function applyLayout() {
     if (!root) return;
     winClass();
-    (layout === 'list' ? ui.side : ui.foot).append(ui.actions);
+    ui.foot.append(ui.actions);
     ui.lgrid.classList.toggle('zr-on', layout === 'grid');
     ui.llist.classList.toggle('zr-on', layout === 'list');
 }
@@ -443,7 +444,7 @@ function close() {
 function mount() {
     if (document.getElementById('zenith_roster_btn')) return;
     const button = h('div', { id: 'zenith_roster_btn', class: 'drawer', onclick: () => (root ? close() : open()) },
-        h('div', { class: 'drawer-toggle' }, h('div', { class: 'drawer-icon fa-solid fa-users fa-fw closedIcon', title: 'Zenith Roster — download, update, and manage characters' })));
+        h('div', { class: 'drawer-toggle' }, h('div', { class: 'drawer-icon fa-solid fa-cloud fa-fw closedIcon', title: 'Zenith Roster — download, update, and manage characters' })));
     // between the Music player and the Character List
     const list = document.getElementById('rightNavHolder');
     const music = document.getElementById('zenith_music_btn');
