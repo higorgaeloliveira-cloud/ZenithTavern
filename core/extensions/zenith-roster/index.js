@@ -238,6 +238,25 @@ async function runDownload(ids) {
     drawAll();
 }
 
+async function removeLocal(c) {
+    if (working || !c?.installed) return;
+    const yes = await ctx().callGenericPopup('Remove ' + c.name + ' and the files Zenith Roster installed for this character?', ctx().POPUP_TYPE?.CONFIRM ?? 1, '', { okButton: 'Remove', cancelButton: 'Cancel' });
+    if (!yes) return;
+    working = true; showTerm(); drawAll();
+    try {
+        const res = await fetch(`${API}/roster/remove`, {
+            method: 'POST', headers: { ...ctx().getRequestHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.message || `HTTP ${res.status}`);
+        say(`${c.name.toUpperCase()} REMOVED FROM LOCAL STORAGE (${body.removed || 0} FILES)`, 'zr-ok');
+        selection.delete(c.id);
+        try { await ctx().getCharacters(); } catch (e) { console.warn('[Zenith Roster] could not refresh the list', e); }
+    } catch (e) { say(`COULD NOT REMOVE ${c.name.toUpperCase()} (${codeOf(e)})`, 'zr-bad', String(e.message || e)); }
+    await loadRoster();
+    working = false; drawAll();
+}
+
 async function checkUpdates() {
     if (working) return;
     working = true; showTerm(); drawAll();
@@ -302,7 +321,7 @@ function cardEl(c) {
             h('b', { class: 'zr-name' }, c.name),
             c.tagline ? h('span', { class: 'zr-tag' }, c.tagline) : null,
             chip(c),
-            outfitEl(c)));
+            outfitEl(c), c.installed ? h('button', { type: 'button', class: 'zr-remove', disabled: working, onclick: (e) => { e.preventDefault(); e.stopPropagation(); removeLocal(c); } }, h('i', { class: 'fa-solid fa-trash-can' }), ' Remove from Local') : null));
 }
 
 function rowEl(c) {
@@ -316,7 +335,9 @@ function rowEl(c) {
         h('b', { class: 'zr-rname' }, c.name, c.tagline ? h('small', {}, c.tagline) : null),
         outfitEl(c),
         chip(c),
-        h('button', { type: 'button', class: 'zr-ract', title: c.installed && !c.updateAvailable ? 'Ready' : c.updateAvailable ? 'Update' : 'Download', disabled: !can,
+        c.installed ? h('button', { type: 'button', class: 'zr-ract zr-rremove', title: 'Remove from Local', disabled: working,
+            onclick: (e) => { e.stopPropagation(); removeLocal(c); } }, h('i', { class: 'fa-solid fa-trash-can' })) :
+        h('button', { type: 'button', class: 'zr-ract', title: c.updateAvailable ? 'Update' : 'Download', disabled: !can,
             onclick: (e) => { e.stopPropagation(); runDownload([c.id]); } }, h('i', { class: `fa-solid ${icon}` })));
 }
 
