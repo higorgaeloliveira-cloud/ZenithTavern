@@ -2,6 +2,7 @@ name: Build launcher
 
 # Whenever source files are pushed to main, rebuild what is generated from them
 # PR trigger is also enabled so API-created changes can kick the release build.
+# pull_request_target keeps the release builder on the trusted main workflow.
 # (character cards, lorebooks, dist/ZenithTavern.cjs) and commit the result.
 # The Start files then offer the update on the next start. Nothing to run by hand.
 # After that, the roster (cards, sprites, pictures, records) is synced to the storage Worker
