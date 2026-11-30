@@ -430,6 +430,32 @@ function cleanupOutdated(request, ids) {
     return removed;
 }
 
+/** Removes only the files recorded as owned by Zenith Roster for one installed character. */
+function removeInstalled(request, id) {
+    const ledger = readLedger(request);
+    const rec = ledger.items[id];
+    if (!rec) throw new Error('This character is not installed locally');
+    const dirs = request.user.directories;
+    let removed = 0;
+    const unlink = (target) => {
+        if (fs.existsSync(target) && fs.statSync(target).isFile()) { fs.rmSync(target, { force: true }); removed++; }
+    };
+    if (typeof rec.avatar === 'string' && sanitize(rec.avatar) === rec.avatar) unlink(path.join(dirs.characters, rec.avatar));
+    const folder = typeof rec.name === 'string' ? sanitize(rec.name) : '';
+    if (folder) {
+        for (const file of Array.isArray(rec.sprites) ? rec.sprites : []) if (typeof file === 'string' && sanitize(file) === file) unlink(path.join(dirs.characters, folder, file));
+        for (const file of Array.isArray(rec.images) ? rec.images : []) if (typeof file === 'string' && sanitize(file) === file) unlink(path.join(dirs.userImages, folder, file));
+        for (const base of [path.join(dirs.characters, folder), path.join(dirs.userImages, folder)]) {
+            try { if (fs.existsSync(base) && !fs.readdirSync(base).length) fs.rmdirSync(base); } catch {}
+        }
+    }
+    fs.rmSync(path.join(setsRoot(request), id), { recursive: true, force: true });
+    delete ledger.items[id];
+    writeLedger(request, ledger);
+    dropStaleThumbs(request, true);
+    return removed;
+}
+
 // ------------------------------------------------------------------ strict guards
 function blockWith(kind, request, response) {
     // an upload that was already received by multer is not needed any more
@@ -585,6 +611,18 @@ export function setupRoster(router, guardState) {
             const run = busy.then(() => applyOutfit(request, id, setId));
             busy = run.catch(() => { /* keep the queue alive */ });
             response.json(await run);
+        } catch (e) {
+            response.status(400).json({ error: true, message: String(e?.message || e) });
+        }
+    });
+
+    router.post('/roster/remove', express.json({ limit: '16kb' }), async (request, response) => {
+        const id = String(request.body?.id || '');
+        if (!ID_RE.test(id)) return response.status(400).json({ error: true, message: 'Bad character ID.' });
+        try {
+            const run = busy.then(() => removeInstalled(request, id));
+            busy = run.catch(() => { /* keep the queue alive */ });
+            response.json({ ok: true, removed: await run });
         } catch (e) {
             response.status(400).json({ error: true, message: String(e?.message || e) });
         }
