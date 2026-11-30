@@ -299,7 +299,7 @@ async function installOne(request, entry) {
 
     const images = [];
     for (const s of entry.images) {
-        const buf = await readAsset(s.path, MAX_SPRITE, base);
+        const buf = await readAsset(s.path, MAX_SPRITE);
         checkHash(buf, s.sha256, `Image ${s.as}`);
         images.push({ name: s.as, buf });
     }
