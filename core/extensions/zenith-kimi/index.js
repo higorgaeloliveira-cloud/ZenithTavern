@@ -134,47 +134,56 @@ async function askKimi(text) {
 
 function screen() {
     const s = settings();
-    root = h('div', { class: 'zk-screen' },
-        h('div', { class: 'zk-hero' },
-            h('div', { class: 'zk-avatar', 'aria-hidden': 'true' }, 'K'),
-            h('div', {},
-                h('h3', {}, 'Kimi'),
-                h('p', {}, 'ZenithTavern Assistant · Okamimimi')),
-            h('div', { class: 'zk-status' }, s.enabled ? 'READY' : 'OFF'));
-        messagesEl = h('div', { class: 'zk-messages', role: 'log', 'aria-live': 'polite' });
-        const clear = h('button', { type: 'button', class: 'zk-clear', onclick: () => {
-            s.history = [];
-            save();
-            renderMessages();
-        }}, 'Clear');
-        inputEl = h('textarea', { class: 'zk-input', rows: 2, placeholder: 'Ask Kimi about ZenithTavern…' });
-        sendBtn = h('button', { type: 'button', class: 'zk-send', onclick: () => {
-            const text = inputEl.value;
-            inputEl.value = '';
-            askKimi(text);
-        }}, 'Send');
-        inputEl.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                const text = inputEl.value;
-                inputEl.value = '';
-                askKimi(text);
-            }
-        });
-        root.append(
-            h('div', { class: 'zk-toolbar' },
-                h('span', {}, 'Project help, debugging, configuration, extensions, and maintenance.'),
-                clear),
+    messagesEl = h('div', { class: 'zk-messages', role: 'log', 'aria-live': 'polite' });
+    const clear = h('button', { type: 'button', class: 'zk-control', onclick: () => {
+        if (busy) return;
+        s.history = []; save(); renderMessages();
+    } }, 'CLEAR LOG');
+    const close = h('button', { type: 'button', class: 'zk-control zk-close', onclick: closeKimi }, 'CLOSE [ESC]');
+    inputEl = h('textarea', { class: 'zk-input', rows: 2, placeholder: 'Enter command or ask Kimi…' });
+    sendBtn = h('button', { type: 'button', class: 'zk-send', onclick: () => {
+        const value = inputEl.value; inputEl.value = ''; askKimi(value);
+    } }, 'EXECUTE');
+    inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            const value = inputEl.value; inputEl.value = ''; askKimi(value);
+        }
+    });
+    root = h('div', { class: 'zk-overlay' },
+        h('section', { class: 'zk-terminal', role: 'dialog', 'aria-label': 'Kimi ZenithTavern Assistant' },
+            h('header', { class: 'zk-head' },
+                h('div', { class: 'zk-mark' }, 'K'),
+                h('div', { class: 'zk-heading' }, h('b', {}, 'KIMI // ZENITHTAVERN'), h('small', {}, 'SYSTEM ASSISTANT · OKAMIMIMI')),
+                h('span', { class: 'zk-status' }, s.enabled ? '● ONLINE' : '○ OFFLINE'),
+                clear, close),
+            h('div', { class: 'zk-session' }, 'SESSION: PROJECT SUPPORT  /  DIAGNOSTICS  /  MAINTENANCE'),
             messagesEl,
-            h('div', { class: 'zk-compose' }, inputEl, sendBtn),
-            h('p', { class: 'zk-note' }, 'Kimi uses the model currently connected to ZenithTavern. She can explain and diagnose; she does not pretend to have changed files or settings unless an actual tool does so.')
-        );
+            h('div', { class: 'zk-compose' }, h('span', { class: 'zk-prompt' }, 'kimi@zenith:~$'), inputEl, sendBtn),
+            h('footer', { class: 'zk-foot' }, 'Connected model: ZenithTavern current API · Enter to send · Shift+Enter for newline')));
     renderMessages();
     return root;
 }
 
+function openKimi() {
+    if (root?.isConnected) return;
+    const node = screen();
+    document.body.append(node);
+    inputEl?.focus();
+}
+function closeKimi() {
+    root?.remove();
+    root = null; messagesEl = null; inputEl = null; sendBtn = null;
+}
+function onKimiKey(e) {
+    if (e.key === 'Escape' && root?.isConnected && !busy) closeKimi();
+}
+document.addEventListener('keydown', onKimiKey);
+
 globalThis.ZenithKimi = {
     screen,
+    open: openKimi,
+    close: closeKimi,
     live: () => busy,
     ask: askKimi,
 };
