@@ -35,7 +35,7 @@ function cleanText(text) {
         .replace(/\bsk-[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_API_KEY]');
 }
 function safeRelative(raw) {
-    if (typeof raw !== 'string' || !raw.trim() || raw.includes('\\') || path.posix.isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) throw new Error('Use a relative path inside the ZenithTavern folder.');
+    if (typeof raw !== 'string' || (raw !== '' && !raw.trim()) || raw.includes('\\') || path.posix.isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) throw new Error('Use a relative path inside the ZenithTavern folder.');
     const normalized = path.posix.normalize(raw);
     if (raw.split('/').some(p => p === '..' || p.startsWith('.')) || normalized === '..' || normalized.startsWith('../') || normalized.split('/').some(p => p === '..' || p.startsWith('.'))) throw new Error('That path is not allowed.');
     if (SECRET_NAME.test('/' + normalized)) throw new Error('This file is excluded because it may contain credentials.');
