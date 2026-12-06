@@ -1,6 +1,14 @@
 {
-  "version": "4.17.3",
+  "version": "4.18.3",
   "history": [
+    {
+      "version": "4.18.3",
+      "kinds": [
+        "internal"
+      ],
+      "note": "Kimi: added server-side, read-only access to files within the ZenithTavern installation, local text search, and explicitly trusted public GitHub repositories. Sensitive files are excluded and file contents are redacted for common credentials.",
+      "date": "2026-12-06"
+    },
     {
       "version": "4.17.3",
       "kinds": [
@@ -591,5 +599,5 @@
       "date": "2026-11-22"
     }
   ],
-  "released": "2026-11-30"
+  "released": "2026-12-06"
 }
