@@ -1,6 +1,14 @@
 {
-  "version": "4.19.3",
+  "version": "4.20.3",
   "history": [
+    {
+      "version": "4.20.3",
+      "kinds": [
+        "internal"
+      ],
+      "note": "Kimi can now compare the readable local installation against the trusted GitHub repository recursively using Git blob hashes, reporting changed, local-only, and remote-only files without uploading file contents.",
+      "date": "2026-12-06"
+    },
     {
       "version": "4.19.3",
       "kinds": [
