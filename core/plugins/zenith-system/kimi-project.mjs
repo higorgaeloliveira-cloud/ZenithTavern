@@ -37,7 +37,7 @@ function cleanText(text) {
 function safeRelative(raw) {
     if (typeof raw !== 'string' || !raw.trim() || raw.includes('\\') || path.posix.isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) throw new Error('Use a relative path inside the ZenithTavern folder.');
     const normalized = path.posix.normalize(raw);
-    if (normalized === '..' || normalized.startsWith('../') || normalized.split('/').some(p => p === '..' || p.startsWith('.'))) throw new Error('That path is not allowed.');
+    if (raw.split('/').some(p => p === '..' || p.startsWith('.')) || normalized === '..' || normalized.startsWith('../') || normalized.split('/').some(p => p === '..' || p.startsWith('.'))) throw new Error('That path is not allowed.');
     if (SECRET_NAME.test('/' + normalized)) throw new Error('This file is excluded because it may contain credentials.');
     return normalized === '.' ? '' : normalized;
 }
