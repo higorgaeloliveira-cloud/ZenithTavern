@@ -1,0 +1,158 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+const MAX_FILE = 256 * 1024;
+const MAX_RESULTS = 200;
+const SKIP = new Set(['.git', 'node_modules', '.venv', 'venv', 'dist', 'coverage', '.cache']);
+const SECRET_NAME = /(^|\/)(\.env(\..*)?|secrets?([._-].*)?|credentials?([._-].*)?|id_rsa|id_ed25519|.*\.(pem|key|p12|pfx))$/i;
+const TEXT_EXT = new Set(['.js','.mjs','.cjs','.ts','.tsx','.jsx','.json','.md','.txt','.css','.html','.htm','.yml','.yaml','.toml','.ini','.xml','.svg','.sh','.bat','.cmd','.ps1','.py','.c','.h','.cpp','.hpp','.rs','.go','.java','.sql','.log']);
+
+function userRoot(req) {
+    const root = req.user?.directories?.root;
+    if (!root) throw new Error('User data directory is unavailable.');
+    return root;
+}
+function repoFile(req) { return path.join(userRoot(req), 'zenith-kimi', 'github-repositories.json'); }
+function repos(req) {
+    try {
+        const data = JSON.parse(fs.readFileSync(repoFile(req), 'utf8'));
+        return Array.isArray(data.repositories) ? data.repositories.filter(x => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(x)) : [];
+    } catch { return []; }
+}
+function saveRepos(req, list) {
+    const file = repoFile(req);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ repositories: [...new Set(list)].sort() }, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+}
+function cleanText(text) {
+    return String(text)
+        .replace(/(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)(\s*[:=]\s*)(["']?)[^\s"',;}]+/gi, '$1$2[REDACTED]')
+        .replace(/\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g, '[REDACTED_GITHUB_TOKEN]')
+        .replace(/\bsk-[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_API_KEY]');
+}
+function safeRelative(raw) {
+    if (typeof raw !== 'string' || !raw.trim() || raw.includes('\\') || path.posix.isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) throw new Error('Use a relative path inside the ZenithTavern folder.');
+    const normalized = path.posix.normalize(raw);
+    if (normalized === '..' || normalized.startsWith('../') || normalized.split('/').some(p => p === '..' || p.startsWith('.'))) throw new Error('That path is not allowed.');
+    if (SECRET_NAME.test('/' + normalized)) throw new Error('This file is excluded because it may contain credentials.');
+    return normalized === '.' ? '' : normalized;
+}
+async function resolveInside(raw, allowDirectory = false) {
+    const rel = safeRelative(raw);
+    const root = await fs.promises.realpath(ROOT);
+    const candidate = await fs.promises.realpath(path.resolve(root, rel));
+    if (candidate !== root && !candidate.startsWith(root + path.sep)) throw new Error('That path resolves outside the ZenithTavern installation.');
+    const stat = await fs.promises.stat(candidate);
+    if (!allowDirectory && !stat.isFile()) throw new Error('That path is not a file.');
+    if (allowDirectory && !stat.isDirectory() && !stat.isFile()) throw new Error('Unsupported filesystem entry.');
+    return { candidate, stat, rel };
+}
+function isReadableFile(file) {
+    return TEXT_EXT.has(path.extname(file).toLowerCase()) && !SECRET_NAME.test('/' + file.replaceAll(path.sep, '/'));
+}
+async function listTree(dir, prefix = '', depth = 0, out = []) {
+    if (depth > 8 || out.length >= MAX_RESULTS) return out;
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+        if (out.length >= MAX_RESULTS || entry.name.startsWith('.') || SKIP.has(entry.name)) continue;
+        const rel = prefix ? prefix + '/' + entry.name : entry.name;
+        if (SECRET_NAME.test('/' + rel)) continue;
+        if (entry.isDirectory()) {
+            out.push({ path: rel, type: 'directory' });
+            await listTree(path.join(dir, entry.name), rel, depth + 1, out);
+        } else if (entry.isFile() && isReadableFile(rel)) {
+            out.push({ path: rel, type: 'file' });
+        }
+    }
+    return out;
+}
+function error(response, err, status = 400) {
+    response.status(status).json({ error: String(err?.message || err).slice(0, 300) });
+}
+
+export function setupKimiProject(router) {
+    router.get('/kimi/project/tree', async (req, res) => {
+        try {
+            const { candidate, stat, rel } = await resolveInside(req.query.path || '', true);
+            if (stat.isFile()) return res.json({ path: rel, type: 'file' });
+            const entries = await fs.promises.readdir(candidate, { withFileTypes: true });
+            const items = [];
+            for (const e of entries) {
+                if (e.name.startsWith('.') || SKIP.has(e.name)) continue;
+                const child = rel ? rel + '/' + e.name : e.name;
+                if (SECRET_NAME.test('/' + child)) continue;
+                if (e.isDirectory()) items.push({ path: child, type: 'directory' });
+                else if (e.isFile() && isReadableFile(child)) items.push({ path: child, type: 'file' });
+            }
+            res.json({ root: 'ZenithTavern installation', path: rel || '.', entries: items.slice(0, MAX_RESULTS) });
+        } catch (e) { error(res, e); }
+    });
+    router.post('/kimi/project/read', async (req, res) => {
+        try {
+            const { candidate, stat, rel } = await resolveInside(req.body?.path);
+            if (!isReadableFile(rel)) throw new Error('This file type is not available to Kimi.');
+            if (stat.size > MAX_FILE) throw new Error('File exceeds the 256 KB read limit.');
+            const text = await fs.promises.readFile(candidate, 'utf8');
+            if (text.includes('\u0000')) throw new Error('Binary files cannot be read.');
+            res.json({ path: rel, content: cleanText(text), truncated: false });
+        } catch (e) { error(res, e); }
+    });
+    router.post('/kimi/project/search', async (req, res) => {
+        try {
+            const query = String(req.body?.query || '').trim().slice(0, 120);
+            if (query.length < 2) throw new Error('Search needs at least two characters.');
+            const root = await fs.promises.realpath(ROOT);
+            const files = await listTree(root);
+            const matches = [];
+            for (const item of files) {
+                if (item.type !== 'file' || matches.length >= 50) continue;
+                const full = path.join(root, ...item.path.split('/'));
+                try {
+                    const stat = await fs.promises.stat(full);
+                    if (stat.size > MAX_FILE) continue;
+                    const content = await fs.promises.readFile(full, 'utf8');
+                    if (content.includes('\u0000')) continue;
+                    const lines = cleanText(content).split(/\r?\n/);
+                    lines.forEach((line, i) => { if (line.toLowerCase().includes(query.toLowerCase()) && matches.length < 50) matches.push({ path: item.path, line: i + 1, text: line.slice(0, 300) }); });
+                } catch { /* skip unreadable entries */ }
+            }
+            res.json({ query, matches });
+        } catch (e) { error(res, e); }
+    });
+    router.get('/kimi/project/github', (req, res) => res.json({ repositories: repos(req) }));
+    router.post('/kimi/project/github', (req, res) => {
+        const repo = String(req.body?.repository || '').trim();
+        if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.includes('..')) return error(res, new Error('Enter a repository as owner/name.'));
+        const list = repos(req);
+        if (!list.includes(repo)) list.push(repo);
+        saveRepos(req, list);
+        res.json({ repositories: repos(req) });
+    });
+    router.delete('/kimi/project/github/:owner/:repo', (req, res) => {
+        const repo = req.params.owner + '/' + req.params.repo;
+        saveRepos(req, repos(req).filter(x => x.toLowerCase() !== repo.toLowerCase()));
+        res.json({ repositories: repos(req) });
+    });
+    router.post('/kimi/project/github/read', async (req, res) => {
+        try {
+            const repo = String(req.body?.repository || '');
+            const file = String(req.body?.path || '');
+            if (!repos(req).some(x => x.toLowerCase() === repo.toLowerCase())) throw new Error('Add this repository to Kimi trusted repositories first.');
+            if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.includes('..')) throw new Error('Invalid repository.');
+            const rel = safeRelative(file);
+            if (!rel || !isReadableFile(rel) || SECRET_NAME.test('/' + rel)) throw new Error('This file is not available to Kimi.');
+            const url = 'https://api.github.com/repos/' + repo.split('/').map(encodeURIComponent).join('/') + '/contents/' + rel.split('/').map(encodeURIComponent).join('/');
+            const response = await fetch(url, { headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ZenithTavern-Kimi' } });
+            if (!response.ok) throw new Error(response.status === 404 ? 'GitHub file not found or repository is private.' : 'GitHub read failed: HTTP ' + response.status);
+            const data = await response.json();
+            if (Array.isArray(data) || data.type !== 'file' || data.size > MAX_FILE || data.encoding !== 'base64') throw new Error('Only text files up to 256 KB can be read.');
+            const content = Buffer.from(data.content.replace(/\s/g, ''), 'base64').toString('utf8');
+            if (content.includes('\u0000')) throw new Error('Binary files cannot be read.');
+            res.json({ repository: repo, path: rel, content: cleanText(content), url: data.html_url });
+        } catch (e) { error(res, e); }
+    });
+}
