@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
 const MAX_FILE = 256 * 1024;
 const MAX_RESULTS = 200;
+const MAX_COMPARE_FILES = 2000;
 const SKIP = new Set(['.git', 'node_modules', '.venv', 'venv', 'dist', 'coverage', '.cache']);
 const SECRET_NAME = /(^|\/)(\.env(\..*)?|secrets?([._-].*)?|credentials?([._-].*)?|id_rsa|id_ed25519|.*\.(pem|key|p12|pfx))$/i;
 const TEXT_EXT = new Set(['.js','.mjs','.cjs','.ts','.tsx','.jsx','.json','.md','.txt','.css','.html','.htm','.yml','.yaml','.toml','.ini','.xml','.svg','.sh','.bat','.cmd','.ps1','.py','.c','.h','.cpp','.hpp','.rs','.go','.java','.sql','.log']);
@@ -70,6 +72,36 @@ async function listTree(dir, prefix = '', depth = 0, out = []) {
     }
     return out;
 }
+async function comparableFiles() {
+    const root = await fs.promises.realpath(ROOT);
+    const files = [];
+    async function walk(dir, prefix = '', depth = 0) {
+        if (depth > 12 || files.length >= MAX_COMPARE_FILES) return;
+        const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+        for (const entry of entries) {
+            if (files.length >= MAX_COMPARE_FILES) break;
+            if (entry.name.startsWith('.') || SKIP.has(entry.name)) continue;
+            const rel = prefix ? prefix + '/' + entry.name : entry.name;
+            if (SECRET_NAME.test('/' + rel)) continue;
+            if (entry.isDirectory()) {
+                await walk(path.join(dir, entry.name), rel, depth + 1);
+            } else if (entry.isFile() && isReadableFile(rel)) {
+                try {
+                    const full = path.join(dir, entry.name);
+                    const stat = await fs.promises.stat(full);
+                    if (stat.size > MAX_FILE) continue;
+                    const content = await fs.promises.readFile(full);
+                    if (content.includes(0)) continue;
+                    const header = Buffer.from('blob ' + content.length + '\\0');
+                    const sha = createHash('sha1').update(header).update(content).digest('hex');
+                    files.push({ path: rel, sha, size: content.length });
+                } catch { /* skip unreadable files */ }
+            }
+        }
+    }
+    await walk(root);
+    return { files, truncated: files.length >= MAX_COMPARE_FILES };
+}
 function error(response, err, status = 400) {
     response.status(status).json({ error: String(err?.message || err).slice(0, 300) });
 }
@@ -122,6 +154,41 @@ export function setupKimiProject(router) {
             }
             res.json({ query, matches });
         } catch (e) { error(res, e); }
+    });
+    router.post('/kimi/project/github/compare', async (req, res) => {
+        try {
+            const repo = String(req.body?.repository || '');
+            if (!repos(req).some(x => x.toLowerCase() === repo.toLowerCase())) throw new Error('Add this repository to Kimi trusted repositories first.');
+            if (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(repo) || repo.includes('..')) throw new Error('Invalid repository.');
+            const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ZenithTavern-Kimi' };
+            const base = 'https://api.github.com/repos/' + repo.split('/').map(encodeURIComponent).join('/');
+            const repoResponse = await fetch(base, { headers });
+            if (!repoResponse.ok) throw new Error('GitHub repository lookup failed: HTTP ' + repoResponse.status);
+            const repoInfo = await repoResponse.json();
+            const branch = String(repoInfo.default_branch || 'main');
+            const treeResponse = await fetch(base + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1', { headers });
+            if (!treeResponse.ok) throw new Error('GitHub tree lookup failed: HTTP ' + treeResponse.status);
+            const treeData = await treeResponse.json();
+            if (!Array.isArray(treeData.tree)) throw new Error('GitHub did not return a file tree.');
+            const remote = new Map(treeData.tree
+                .filter(x => x.type === 'blob' && typeof x.path === 'string' && isReadableFile(x.path) && !SECRET_NAME.test('/' + x.path))
+                .map(x => [x.path, x.sha]));
+            const localResult = await comparableFiles();
+            const local = new Map(localResult.files.map(x => [x.path, x.sha]));
+            const changed = [], localOnly = [], remoteOnly = [];
+            for (const [file, sha] of local) {
+                if (!remote.has(file)) localOnly.push(file);
+                else if (remote.get(file) !== sha) changed.push(file);
+            }
+            for (const file of remote.keys()) if (!local.has(file)) remoteOnly.push(file);
+            res.json({
+                repository: repo, branch,
+                counts: { local: local.size, remote: remote.size, changed: changed.length, localOnly: localOnly.length, remoteOnly: remoteOnly.length },
+                changed: changed.slice(0, 40), localOnly: localOnly.slice(0, 40), remoteOnly: remoteOnly.slice(0, 40),
+                truncated: localResult.truncated || Boolean(treeData.truncated),
+                note: 'Read-only Git blob SHA comparison; excluded files and oversized/binary files are not compared.'
+            });
+        } catch (e) { error(res, e, 502); }
     });
     router.get('/kimi/project/github', (req, res) => res.json({ repositories: repos(req) }));
     router.post('/kimi/project/github', (req, res) => {
