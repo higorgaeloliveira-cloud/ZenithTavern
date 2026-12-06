@@ -6,7 +6,7 @@
       "kinds": [
         "internal"
       ],
-      "note": "Kimi: added server-side, read-only access to files within the ZenithTavern installation, local text search, and explicitly trusted public GitHub repositories. Sensitive files are excluded and file contents are redacted for common credentials.",
+      "note": "Kimi: added server-side, read-only access to files within the ZenithTavern installation, local text search, and explicitly trusted public GitHub repositories. Sensitive files are excluded, common credentials are redacted, and traversal/symlink escapes are blocked.",
       "date": "2026-12-06"
     },
     {
