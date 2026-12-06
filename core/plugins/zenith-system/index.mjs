@@ -24,6 +24,7 @@ import net from 'node:net';
 import express from 'express';
 import ipMatching from 'ip-matching';
 import { installStrictGuards, setupRoster } from './roster.mjs';
+import { setupKimiProject } from './kimi-project.mjs';
 
 // ROOT/SillyTavern/plugins/zenith-system/index.mjs -> ROOT/tavern.config.json
 const CONFIG_PATH = new URL('../../../tavern.config.json', import.meta.url);
@@ -116,6 +117,7 @@ export const info = {
 export async function init(router) {
     const guardState = { ok: await installStrictGuards() };
     setupRoster(router, guardState);
+    setupKimiProject(router);
     router.get('/ping', (_request, response) => {
         response.json({ ok: true, message: 'pong' });
     });
