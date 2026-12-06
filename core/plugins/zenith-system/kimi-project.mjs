@@ -171,7 +171,7 @@ export function setupKimiProject(router) {
             const treeData = await treeResponse.json();
             if (!Array.isArray(treeData.tree)) throw new Error('GitHub did not return a file tree.');
             const remote = new Map(treeData.tree
-                .filter(x => x.type === 'blob' && typeof x.path === 'string' && isReadableFile(x.path) && !SECRET_NAME.test('/' + x.path))
+                .filter(x => x.type === 'blob' && typeof x.path === 'string' && x.size <= MAX_FILE && isReadableFile(x.path) && !x.path.split('/').some(part => part.startsWith('.') || SKIP.has(part)) && !SECRET_NAME.test('/' + x.path))
                 .map(x => [x.path, x.sha]));
             const localResult = await comparableFiles();
             const local = new Map(localResult.files.map(x => [x.path, x.sha]));
