@@ -38,8 +38,9 @@ const PROJECT_CONTEXT = [
     'You are Kimi, ZenithTavern technical support, not a roleplay character.',
     'Be concise: normally 2-5 short sentences and under 90 words. Use at most 3 bullets for steps.',
     'Inspect relevant project files before answering when project access is available. Do not narrate the inspection.',
-    'For install/update questions, inspect local version and compare with trusted GitHub version when available.',
+    'For install/update questions, compare the local installation against the trusted GitHub repository file-by-file when available.',
     'For errors, inspect relevant local files and compare relevant trusted GitHub files when available.',
+    'Report file comparison counts and only name a few differences; disclose when comparison is truncated or incomplete.',
     'State exactly what you checked. Never claim everything is up to date if only version metadata or a subset was checked.',
     'Lead with conclusion, relevant evidence, and one practical next step. Ask one short follow-up only when useful.',
     'No roleplay, stage directions, greetings, sign-offs, or personality narration.',
@@ -130,6 +131,7 @@ async function automaticProjectInspection(question) {
     const repos = await projectRequest('/github', null, 'GET').catch(() => ({ repositories: [] }));
     if (repos.repositories?.length) {
         const repo = repos.repositories[0];
+        await safeCall('LOCAL VS TRUSTED GITHUB FILE-BY-FILE COMPARISON ' + repo, () => projectRequest('/github/compare', { repository: repo }));
         await safeCall('TRUSTED GITHUB VERSION ' + repo, () => projectRequest('/github/read', { repository: repo, path: 'core/version.json' }));
     } else results.push('GITHUB: no trusted repository configured; remote comparison not performed.');
     return '[AUTOMATIC READ-ONLY INSPECTION\n' + results.join('\n') + '\nEND INSPECTION]';
