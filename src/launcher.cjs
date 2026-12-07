@@ -185,6 +185,11 @@ async function smokeTest() {
   try { pong = JSON.parse(ping?.body); } catch { /* not json */ }
   check('Server plugin (zenith-system) answers /ping', ping?.status === 200 && pong?.ok === true, `(HTTP ${ping?.status})`);
 
+  const version = await L.httpGet('/api/plugins/zenith-system/version');
+  let versionData = null;
+  try { versionData = JSON.parse(version?.body); } catch { /* not json */ }
+  check('Zenith System exposes the installed version', version?.status === 200 && !!versionData?.version, `(HTTP ${version?.status})`);
+
   const page = await L.httpGet('/');
   check('Main page loads', page?.status === 200, `(HTTP ${page?.status})`);
 
