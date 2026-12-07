@@ -17,7 +17,7 @@ async function selfUpdate(opts = {}) {
     if (!res.ok) { console.log(`  • ZenithTavern update check: no update information (HTTP ${res.status}).`); return false; }
     meta = await res.json();
   } catch (e) { console.log('  • ZenithTavern update check: could not reach GitHub (' + (e && e.message || e) + '). Continuing.'); return false; }
-  if (!meta || typeof meta.version !== 'string' || !/^[a-f0-9]{64}$/.test(String(meta.sha256))) return false;
+  if (!meta || typeof meta.version !== 'string' || !/^[a-f0-9]{12}$/.test(String(meta.version)) || !/^[a-f0-9]{64}$/.test(String(meta.sha256))) return false;
   if (meta.version === VERSION || !(Date.parse(meta.built) > Date.parse(BUILT))) { if (!opts.quiet) console.log(`  ✔ ZenithTavern is up to date (v${NUMBER}).`); return false; }
 
   const when = new Date(meta.built).toLocaleString();
