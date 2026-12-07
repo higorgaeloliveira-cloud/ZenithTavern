@@ -1,6 +1,14 @@
 {
-  "version": "4.20.3",
+  "version": "5.0.3",
   "history": [
+    {
+      "version": "5.0.3",
+      "kinds": [
+        "internal"
+      ],
+      "note": "Kimi now uses isolated raw generation instead of the active roleplay chat context, preventing strict chat templates such as Gemma from rejecting malformed role sequences while preserving read-only project inspection.",
+      "date": "2026-12-07"
+    },
     {
       "version": "4.20.3",
       "kinds": [
@@ -616,5 +624,5 @@
       "date": "2026-11-22"
     }
   ],
-  "released": "2026-12-06"
+  "released": "2026-12-07"
 }
