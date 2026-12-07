@@ -1,6 +1,14 @@
 {
-  "version": "5.1.3",
+  "version": "5.2.3",
   "history": [
+    {
+      "version": "5.2.3",
+      "kinds": [
+        "internal"
+      ],
+      "note": "Kimi correctly detects version questions and reads the installed version directly from core/version.json instead of allowing the model to guess after inspection failures.",
+      "date": "2026-12-07"
+    },
     {
       "version": "5.1.3",
       "kinds": [
