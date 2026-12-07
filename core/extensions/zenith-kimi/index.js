@@ -200,6 +200,10 @@ async function askKimi(text) {
         // small model to infer from surrounding project metadata.
         if (/\b(version|build number)\b/i.test(latest) && /\b(what|which|current|installed|installation|zenithtavern|version)\b/i.test(latest)) {
             try {
+                const healthResponse = await fetch('/api/plugins/zenith-system/ping');
+                if (!healthResponse.ok) {
+                    throw new Error('Zenith System server plugin is not loaded (health check HTTP ' + healthResponse.status + '). Restart ZenithTavern after updating; if it persists, check logs/server.log for the plugin loading error.');
+                }
                 const versionResponse = await fetch('/api/plugins/zenith-system/version');
                 const versionRaw = await versionResponse.text();
                 let versionData = {};
