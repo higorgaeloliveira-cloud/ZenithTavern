@@ -1,6 +1,14 @@
 {
-  "version": "5.4.3",
+  "version": "5.5.3",
   "history": [
+    {
+      "version": "5.5.3",
+      "kinds": [
+        "internal"
+      ],
+      "note": "Launcher now always enables the required Zenith System server plugin, including for older user configs, and Kimi distinguishes a missing plugin route from a version-file read failure; launcher smoke tests verify the version endpoint.",
+      "date": "2026-12-07"
+    },
     {
       "version": "5.4.3",
       "kinds": [
