@@ -191,7 +191,7 @@ async function askKimi(text) {
         projectData = projectData.slice(0, MAX_PROJECT_CONTEXT_CHARS);
         // Version questions are answered from the file itself, not left to a
         // small model to infer from surrounding project metadata.
-        if (/\\b(version|build number)\\b/i.test(latest) && /\\b(what|which|current|installed|installation|zenithtavern|version)\\b/i.test(latest)) {
+        if (/\b(version|build number)\b/i.test(latest) && /\b(what|which|current|installed|installation|zenithtavern|version)\b/i.test(latest)) {
             try {
                 const localVersion = await projectRequest('/read', { path: 'core/version.json' });
                 const versionData = JSON.parse(localVersion.content);
