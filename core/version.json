@@ -1,6 +1,14 @@
 {
-  "version": "5.0.3",
+  "version": "5.1.3",
   "history": [
+    {
+      "version": "5.1.3",
+      "kinds": [
+        "internal"
+      ],
+      "note": "Kimi now answers installed-version questions directly from the read-only core/version.json file, preventing model guesses and clearly reporting actual file-read failures.",
+      "date": "2026-12-07"
+    },
     {
       "version": "5.0.3",
       "kinds": [
