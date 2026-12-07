@@ -79,8 +79,15 @@ async function projectRequest(path, body, method = 'POST') {
         headers: body ? { 'Content-Type': 'application/json' } : {},
         body: body ? JSON.stringify(body) : undefined,
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Project access failed.');
+    const raw = await response.text();
+    let data = {};
+    try { data = raw ? JSON.parse(raw) : {}; } catch { /* retain status and response details below */ }
+    if (!response.ok) {
+        const detail = data.error || data.message || raw.slice(0, 180) || response.statusText || 'No response body';
+        throw new Error('HTTP ' + response.status + ' ' + response.statusText + ': ' + detail);
+    }
+    if (!raw) throw new Error('HTTP ' + response.status + ': empty response from project API.');
+    if (!data || typeof data !== 'object') throw new Error('Project API returned an unexpected response.');
     return data;
 }
 async function projectContext(command) {
@@ -193,11 +200,14 @@ async function askKimi(text) {
         // small model to infer from surrounding project metadata.
         if (/\b(version|build number)\b/i.test(latest) && /\b(what|which|current|installed|installation|zenithtavern|version)\b/i.test(latest)) {
             try {
-                const localVersion = await projectRequest('/read', { path: 'core/version.json' });
-                const versionData = JSON.parse(localVersion.content);
+                const versionResponse = await fetch('/api/plugins/zenith-system/version');
+                const versionRaw = await versionResponse.text();
+                let versionData = {};
+                try { versionData = versionRaw ? JSON.parse(versionRaw) : {}; } catch { /* reported below */ }
+                if (!versionResponse.ok) throw new Error('Version endpoint returned HTTP ' + versionResponse.status + ': ' + (versionData.error || versionData.message || versionRaw.slice(0, 160) || versionResponse.statusText));
                 const installedVersion = String(versionData.version || '').trim();
-                if (!installedVersion) throw new Error('core/version.json does not contain a version field.');
-                const answer = 'Installed ZenithTavern version: ' + installedVersion + '. Verified directly from ' + localVersion.path + '.';
+                if (!installedVersion) throw new Error('The server version endpoint returned no version field.');
+                const answer = 'Installed ZenithTavern version: ' + installedVersion + '. Verified by the Zenith System server endpoint.';
                 s.history.push({ role: 'kimi', text: answer });
                 s.history = s.history.slice(-MAX_HISTORY);
                 save();
