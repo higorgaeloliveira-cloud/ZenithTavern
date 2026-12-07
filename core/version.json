@@ -1,6 +1,14 @@
 {
-  "version": "5.2.3",
+  "version": "5.3.3",
   "history": [
+    {
+      "version": "5.3.3",
+      "kinds": [
+        "internal"
+      ],
+      "note": "Kimi now retrieves the installed version through Zenith System's dedicated version endpoint and reports HTTP status/details for failed project API requests.",
+      "date": "2026-12-07"
+    },
     {
       "version": "5.2.3",
       "kinds": [
