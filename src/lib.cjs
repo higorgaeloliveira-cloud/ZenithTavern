@@ -316,6 +316,10 @@ function patchConfig() {
     listen: !!cfg.listen || multi,
     'browserLaunch.enabled': cfg.openBrowser, // --no-browser is applied per-run in startServer, never saved
     ...cfg.stConfig,
+    // Zenith System provides required server APIs (Kimi, roster, settings, version).
+    // Keep these enabled even for older tavern.config.json files without stConfig.
+    enableServerPlugins: true,
+    enableServerPluginsAutoUpdate: false,
   };
   if (multi) {
     const extra = (Array.isArray(net.ips) ? net.ips : []).filter((x) => typeof x === 'string' && x.trim());
