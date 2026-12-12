@@ -6,9 +6,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
 const MAX_FILE = 256 * 1024;
 const MAX_RESULTS = 200;
+const MAX_SEARCH_ENTRIES = 3000;
 const MAX_COMPARE_FILES = 2000;
-const SKIP = new Set(['.git', 'node_modules', '.venv', 'venv', 'dist', 'coverage', '.cache']);
+// userdata and backups hold the player's chats, lorebooks and settings: Kimi never reads them
+const SKIP = new Set(['.git', 'node_modules', '.venv', 'venv', 'dist', 'coverage', '.cache', 'userdata', 'backups']);
 const SECRET_NAME = /(^|\/)(\.env(\..*)?|secrets?([._-].*)?|credentials?([._-].*)?|id_rsa|id_ed25519|.*\.(pem|key|p12|pfx))$/i;
+const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const TEXT_EXT = new Set(['.js','.mjs','.cjs','.ts','.tsx','.jsx','.json','.md','.txt','.css','.html','.htm','.yml','.yaml','.toml','.ini','.xml','.svg','.sh','.bat','.cmd','.ps1','.py','.c','.h','.cpp','.hpp','.rs','.go','.java','.sql','.log']);
 
 function userRoot(req) {
@@ -20,7 +23,7 @@ function repoFile(req) { return path.join(userRoot(req), 'zenith-kimi', 'github-
 function repos(req) {
     try {
         const data = JSON.parse(fs.readFileSync(repoFile(req), 'utf8'));
-        return Array.isArray(data.repositories) ? data.repositories.filter(x => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(x)) : [];
+        return Array.isArray(data.repositories) ? data.repositories.filter(x => REPO_RE.test(x)) : [];
     } catch { return []; }
 }
 function saveRepos(req, list) {
@@ -41,6 +44,7 @@ function safeRelative(raw) {
     const normalized = path.posix.normalize(raw);
     if (raw.split('/').some(p => p === '..' || p.startsWith('.')) || normalized === '..' || normalized.startsWith('../') || normalized.split('/').some(p => p === '..' || p.startsWith('.'))) throw new Error('That path is not allowed.');
     if (SECRET_NAME.test('/' + normalized)) throw new Error('This file is excluded because it may contain credentials.');
+    if (normalized.split('/').some(p => SKIP.has(p))) throw new Error('That folder is not available to Kimi.');
     return normalized === '.' ? '' : normalized;
 }
 async function resolveInside(raw, allowDirectory = false) {
@@ -56,16 +60,16 @@ async function resolveInside(raw, allowDirectory = false) {
 function isReadableFile(file) {
     return TEXT_EXT.has(path.extname(file).toLowerCase()) && !SECRET_NAME.test('/' + file.replaceAll(path.sep, '/'));
 }
-async function listTree(dir, prefix = '', depth = 0, out = []) {
-    if (depth > 8 || out.length >= MAX_RESULTS) return out;
+async function listTree(dir, prefix = '', depth = 0, out = [], limit = MAX_RESULTS) {
+    if (depth > 8 || out.length >= limit) return out;
     const entries = await fs.promises.readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
-        if (out.length >= MAX_RESULTS || entry.name.startsWith('.') || SKIP.has(entry.name)) continue;
+        if (out.length >= limit || entry.name.startsWith('.') || SKIP.has(entry.name)) continue;
         const rel = prefix ? prefix + '/' + entry.name : entry.name;
         if (SECRET_NAME.test('/' + rel)) continue;
         if (entry.isDirectory()) {
             out.push({ path: rel, type: 'directory' });
-            await listTree(path.join(dir, entry.name), rel, depth + 1, out);
+            await listTree(path.join(dir, entry.name), rel, depth + 1, out, limit);
         } else if (entry.isFile() && isReadableFile(rel)) {
             out.push({ path: rel, type: 'file' });
         }
@@ -92,7 +96,8 @@ async function comparableFiles() {
                     if (stat.size > MAX_FILE) continue;
                     const content = await fs.promises.readFile(full);
                     if (content.includes(0)) continue;
-                    const header = Buffer.from('blob ' + content.length + '\\0');
+                    // a git blob id is sha1("blob <size>" + NUL + content)
+                    const header = Buffer.from('blob ' + content.length + '\0');
                     const sha = createHash('sha1').update(header).update(content).digest('hex');
                     files.push({ path: rel, sha, size: content.length });
                 } catch { /* skip unreadable files */ }
@@ -138,7 +143,7 @@ export function setupKimiProject(router) {
             const query = String(req.body?.query || '').trim().slice(0, 120);
             if (query.length < 2) throw new Error('Search needs at least two characters.');
             const root = await fs.promises.realpath(ROOT);
-            const files = await listTree(root);
+            const files = await listTree(root, '', 0, [], MAX_SEARCH_ENTRIES);
             const matches = [];
             for (const item of files) {
                 if (item.type !== 'file' || matches.length >= 50) continue;
@@ -159,7 +164,7 @@ export function setupKimiProject(router) {
         try {
             const repo = String(req.body?.repository || '');
             if (!repos(req).some(x => x.toLowerCase() === repo.toLowerCase())) throw new Error('Add this repository to Kimi trusted repositories first.');
-            if (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(repo) || repo.includes('..')) throw new Error('Invalid repository.');
+            if (!REPO_RE.test(repo) || repo.includes('..')) throw new Error('Invalid repository.');
             const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ZenithTavern-Kimi' };
             const base = 'https://api.github.com/repos/' + repo.split('/').map(encodeURIComponent).join('/');
             const repoResponse = await fetch(base, { headers });
@@ -193,7 +198,7 @@ export function setupKimiProject(router) {
     router.get('/kimi/project/github', (req, res) => res.json({ repositories: repos(req) }));
     router.post('/kimi/project/github', (req, res) => {
         const repo = String(req.body?.repository || '').trim();
-        if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.includes('..')) return error(res, new Error('Enter a repository as owner/name.'));
+        if (!REPO_RE.test(repo) || repo.includes('..')) return error(res, new Error('Enter a repository as owner/name.'));
         const list = repos(req);
         if (!list.includes(repo)) list.push(repo);
         saveRepos(req, list);
@@ -209,7 +214,7 @@ export function setupKimiProject(router) {
             const repo = String(req.body?.repository || '');
             const file = String(req.body?.path || '');
             if (!repos(req).some(x => x.toLowerCase() === repo.toLowerCase())) throw new Error('Add this repository to Kimi trusted repositories first.');
-            if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || repo.includes('..')) throw new Error('Invalid repository.');
+            if (!REPO_RE.test(repo) || repo.includes('..')) throw new Error('Invalid repository.');
             const rel = safeRelative(file);
             if (!rel || !isReadableFile(rel) || SECRET_NAME.test('/' + rel)) throw new Error('This file is not available to Kimi.');
             const url = 'https://api.github.com/repos/' + repo.split('/').map(encodeURIComponent).join('/') + '/contents/' + rel.split('/').map(encodeURIComponent).join('/');
