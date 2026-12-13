@@ -55,7 +55,7 @@ function liveContext() {
     try {
         const c = ctx();
         const name2 = c.name2 || c.characterName || 'unknown';
-        const model = c.onlineStatus?.model || c.mainApi || 'unknown';
+        const model = (typeof c.onlineStatus === 'string' && c.onlineStatus !== 'no_connection' ? c.onlineStatus : '') || c.mainApi || 'unknown';
         const chat = Array.isArray(c.chat) ? c.chat.length : 0;
         const extensions = Array.isArray(c.extensionSettings) ? 'unknown' : Object.keys(c.extensionSettings || {}).length;
         return [
@@ -73,10 +73,11 @@ function liveContext() {
 }
 
 const PROJECT_API = '/api/plugins/zenith-system/kimi/project';
+// SillyTavern refuses POST/DELETE requests that do not carry its CSRF token, so every request uses its own headers.
 async function projectRequest(path, body, method = 'POST') {
     const response = await fetch(PROJECT_API + path, {
         method,
-        headers: body ? { 'Content-Type': 'application/json' } : {},
+        headers: ctx().getRequestHeaders(),
         body: body ? JSON.stringify(body) : undefined,
     });
     const raw = await response.text();
@@ -200,11 +201,11 @@ async function askKimi(text) {
         // small model to infer from surrounding project metadata.
         if (/\b(version|build number)\b/i.test(latest) && /\b(what|which|current|installed|installation|zenithtavern|version)\b/i.test(latest)) {
             try {
-                const healthResponse = await fetch('/api/plugins/zenith-system/ping');
+                const healthResponse = await fetch('/api/plugins/zenith-system/ping', { headers: ctx().getRequestHeaders() });
                 if (!healthResponse.ok) {
                     throw new Error('Zenith System server plugin is not loaded (health check HTTP ' + healthResponse.status + '). Restart ZenithTavern after updating; if it persists, check logs/server.log for the plugin loading error.');
                 }
-                const versionResponse = await fetch('/api/plugins/zenith-system/version');
+                const versionResponse = await fetch('/api/plugins/zenith-system/version', { headers: ctx().getRequestHeaders() });
                 const versionRaw = await versionResponse.text();
                 let versionData = {};
                 try { versionData = versionRaw ? JSON.parse(versionRaw) : {}; } catch { /* reported below */ }
@@ -218,7 +219,7 @@ async function askKimi(text) {
                 renderMessages();
                 return;
             } catch (versionError) {
-                const answer = 'I could not read the installed version from core/version.json: ' + String(versionError?.message || versionError).slice(0, 180) + '. This is a read-access or file-location error, not a write-permission requirement.';
+                const answer = 'I could not read the installed version: ' + String(versionError?.message || versionError).slice(0, 220);
                 s.history.push({ role: 'kimi', text: answer });
                 s.history = s.history.slice(-MAX_HISTORY);
                 save();
