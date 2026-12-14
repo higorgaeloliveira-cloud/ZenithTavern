@@ -8,11 +8,17 @@ const MAX_FILE = 256 * 1024;
 const MAX_RESULTS = 200;
 const MAX_SEARCH_ENTRIES = 3000;
 const MAX_COMPARE_FILES = 2000;
-// userdata and backups hold the player's chats, lorebooks and settings: Kimi never reads them
-const SKIP = new Set(['.git', 'node_modules', '.venv', 'venv', 'dist', 'coverage', '.cache', 'userdata', 'backups']);
+const SKIP = new Set(['.git', 'node_modules', '.venv', 'venv', 'dist', 'coverage', '.cache']);
+// userdata and backups hold the player's chats, lorebooks and settings. They are only readable when the client says a
+// self-hosted model is connected (allowPrivate); with a paid API what Kimi reads would be sent to the provider.
+const PRIVATE_DIRS = new Set(['userdata', 'backups']);
+const PRIVATE_MESSAGE = 'PRIVATE_BLOCKED: userdata and backups hold private data (chats, lorebooks, settings). Kimi only reads them when a self-hosted model is connected.';
 const SECRET_NAME = /(^|\/)(\.env(\..*)?|secrets?([._-].*)?|credentials?([._-].*)?|id_rsa|id_ed25519|.*\.(pem|key|p12|pfx))$/i;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const TEXT_EXT = new Set(['.js','.mjs','.cjs','.ts','.tsx','.jsx','.json','.md','.txt','.css','.html','.htm','.yml','.yaml','.toml','.ini','.xml','.svg','.sh','.bat','.cmd','.ps1','.py','.c','.h','.cpp','.hpp','.rs','.go','.java','.sql','.log']);
+
+/** True when the request says a self-hosted model is connected (the client decides; the default is no). */
+const wantsPrivate = (req) => req.body?.allowPrivate === true || req.query?.allowPrivate === '1';
 
 function userRoot(req) {
     const root = req.user?.directories?.root;
@@ -39,38 +45,44 @@ function cleanText(text) {
         .replace(/\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g, '[REDACTED_GITHUB_TOKEN]')
         .replace(/\bsk-[A-Za-z0-9_-]{20,}\b/g, '[REDACTED_API_KEY]');
 }
-function safeRelative(raw) {
+function safeRelative(raw, allowPrivate = false) {
     if (typeof raw !== 'string' || (raw !== '' && !raw.trim()) || raw.includes('\\') || path.posix.isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) throw new Error('Use a relative path inside the ZenithTavern folder.');
     const normalized = path.posix.normalize(raw);
     if (raw.split('/').some(p => p === '..' || p.startsWith('.')) || normalized === '..' || normalized.startsWith('../') || normalized.split('/').some(p => p === '..' || p.startsWith('.'))) throw new Error('That path is not allowed.');
     if (SECRET_NAME.test('/' + normalized)) throw new Error('This file is excluded because it may contain credentials.');
-    if (normalized.split('/').some(p => SKIP.has(p))) throw new Error('That folder is not available to Kimi.');
+    const parts = normalized.split('/');
+    if (parts.some(p => SKIP.has(p))) throw new Error('That folder is not available to Kimi.');
+    if (!allowPrivate && parts.some(p => PRIVATE_DIRS.has(p))) throw new Error(PRIVATE_MESSAGE);
     return normalized === '.' ? '' : normalized;
 }
-async function resolveInside(raw, allowDirectory = false) {
-    const rel = safeRelative(raw);
+async function resolveInside(raw, allowDirectory = false, allowPrivate = false) {
+    const rel = safeRelative(raw, allowPrivate);
     const root = await fs.promises.realpath(ROOT);
     const candidate = await fs.promises.realpath(path.resolve(root, rel));
     if (candidate !== root && !candidate.startsWith(root + path.sep)) throw new Error('That path resolves outside the ZenithTavern installation.');
+    // a link inside the installation must not lead into a private folder either
+    const relReal = path.relative(root, candidate).split(path.sep);
+    if (!allowPrivate && relReal.some(p => PRIVATE_DIRS.has(p))) throw new Error(PRIVATE_MESSAGE);
     const stat = await fs.promises.stat(candidate);
     if (!allowDirectory && !stat.isFile()) throw new Error('That path is not a file.');
     if (allowDirectory && !stat.isDirectory() && !stat.isFile()) throw new Error('Unsupported filesystem entry.');
     return { candidate, stat, rel };
 }
-function isReadableFile(file) {
-    return TEXT_EXT.has(path.extname(file).toLowerCase()) && !SECRET_NAME.test('/' + file.replaceAll(path.sep, '/'));
+function isReadableFile(file, allowPrivate = false) {
+    const ext = path.extname(file).toLowerCase();
+    return (TEXT_EXT.has(ext) || (allowPrivate && ext === '.jsonl')) && !SECRET_NAME.test('/' + file.replaceAll(path.sep, '/'));
 }
-async function listTree(dir, prefix = '', depth = 0, out = [], limit = MAX_RESULTS) {
+async function listTree(dir, prefix = '', depth = 0, out = [], limit = MAX_RESULTS, allowPrivate = false) {
     if (depth > 8 || out.length >= limit) return out;
     const entries = await fs.promises.readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
-        if (out.length >= limit || entry.name.startsWith('.') || SKIP.has(entry.name)) continue;
+        if (out.length >= limit || entry.name.startsWith('.') || SKIP.has(entry.name) || (!allowPrivate && PRIVATE_DIRS.has(entry.name))) continue;
         const rel = prefix ? prefix + '/' + entry.name : entry.name;
         if (SECRET_NAME.test('/' + rel)) continue;
         if (entry.isDirectory()) {
             out.push({ path: rel, type: 'directory' });
-            await listTree(path.join(dir, entry.name), rel, depth + 1, out, limit);
-        } else if (entry.isFile() && isReadableFile(rel)) {
+            await listTree(path.join(dir, entry.name), rel, depth + 1, out, limit, allowPrivate);
+        } else if (entry.isFile() && isReadableFile(rel, allowPrivate)) {
             out.push({ path: rel, type: 'file' });
         }
     }
@@ -84,7 +96,7 @@ async function comparableFiles() {
         const entries = await fs.promises.readdir(dir, { withFileTypes: true });
         for (const entry of entries) {
             if (files.length >= MAX_COMPARE_FILES) break;
-            if (entry.name.startsWith('.') || SKIP.has(entry.name)) continue;
+            if (entry.name.startsWith('.') || SKIP.has(entry.name) || PRIVATE_DIRS.has(entry.name)) continue;
             const rel = prefix ? prefix + '/' + entry.name : entry.name;
             if (SECRET_NAME.test('/' + rel)) continue;
             if (entry.isDirectory()) {
@@ -114,24 +126,26 @@ function error(response, err, status = 400) {
 export function setupKimiProject(router) {
     router.get('/kimi/project/tree', async (req, res) => {
         try {
-            const { candidate, stat, rel } = await resolveInside(req.query.path || '', true);
+            const allow = wantsPrivate(req);
+            const { candidate, stat, rel } = await resolveInside(req.query.path || '', true, allow);
             if (stat.isFile()) return res.json({ path: rel, type: 'file' });
             const entries = await fs.promises.readdir(candidate, { withFileTypes: true });
             const items = [];
             for (const e of entries) {
-                if (e.name.startsWith('.') || SKIP.has(e.name)) continue;
+                if (e.name.startsWith('.') || SKIP.has(e.name) || (!allow && PRIVATE_DIRS.has(e.name))) continue;
                 const child = rel ? rel + '/' + e.name : e.name;
                 if (SECRET_NAME.test('/' + child)) continue;
                 if (e.isDirectory()) items.push({ path: child, type: 'directory' });
-                else if (e.isFile() && isReadableFile(child)) items.push({ path: child, type: 'file' });
+                else if (e.isFile() && isReadableFile(child, allow)) items.push({ path: child, type: 'file' });
             }
-            res.json({ root: 'ZenithTavern installation', path: rel || '.', entries: items.slice(0, MAX_RESULTS) });
+            res.json({ root: 'ZenithTavern installation', path: rel || '.', entries: items.slice(0, MAX_RESULTS), privateAccess: allow });
         } catch (e) { error(res, e); }
     });
     router.post('/kimi/project/read', async (req, res) => {
         try {
-            const { candidate, stat, rel } = await resolveInside(req.body?.path);
-            if (!isReadableFile(rel)) throw new Error('This file type is not available to Kimi.');
+            const allow = wantsPrivate(req);
+            const { candidate, stat, rel } = await resolveInside(req.body?.path, false, allow);
+            if (!isReadableFile(rel, allow)) throw new Error('This file type is not available to Kimi.');
             if (stat.size > MAX_FILE) throw new Error('File exceeds the 256 KB read limit.');
             const text = await fs.promises.readFile(candidate, 'utf8');
             if (text.includes('\u0000')) throw new Error('Binary files cannot be read.');
@@ -140,10 +154,11 @@ export function setupKimiProject(router) {
     });
     router.post('/kimi/project/search', async (req, res) => {
         try {
+            const allow = wantsPrivate(req);
             const query = String(req.body?.query || '').trim().slice(0, 120);
             if (query.length < 2) throw new Error('Search needs at least two characters.');
             const root = await fs.promises.realpath(ROOT);
-            const files = await listTree(root, '', 0, [], MAX_SEARCH_ENTRIES);
+            const files = await listTree(root, '', 0, [], MAX_SEARCH_ENTRIES, allow);
             const matches = [];
             for (const item of files) {
                 if (item.type !== 'file' || matches.length >= 50) continue;
@@ -157,7 +172,7 @@ export function setupKimiProject(router) {
                     lines.forEach((line, i) => { if (line.toLowerCase().includes(query.toLowerCase()) && matches.length < 50) matches.push({ path: item.path, line: i + 1, text: line.slice(0, 300) }); });
                 } catch { /* skip unreadable entries */ }
             }
-            res.json({ query, matches });
+            res.json({ query, matches, privateAccess: allow });
         } catch (e) { error(res, e); }
     });
     router.post('/kimi/project/github/compare', async (req, res) => {
@@ -176,7 +191,7 @@ export function setupKimiProject(router) {
             const treeData = await treeResponse.json();
             if (!Array.isArray(treeData.tree)) throw new Error('GitHub did not return a file tree.');
             const remote = new Map(treeData.tree
-                .filter(x => x.type === 'blob' && typeof x.path === 'string' && x.size <= MAX_FILE && isReadableFile(x.path) && !x.path.split('/').some(part => part.startsWith('.') || SKIP.has(part)) && !SECRET_NAME.test('/' + x.path))
+                .filter(x => x.type === 'blob' && typeof x.path === 'string' && x.size <= MAX_FILE && isReadableFile(x.path) && !x.path.split('/').some(part => part.startsWith('.') || SKIP.has(part) || PRIVATE_DIRS.has(part)) && !SECRET_NAME.test('/' + x.path))
                 .map(x => [x.path, x.sha]));
             const localResult = await comparableFiles();
             const local = new Map(localResult.files.map(x => [x.path, x.sha]));
@@ -215,7 +230,7 @@ export function setupKimiProject(router) {
             const file = String(req.body?.path || '');
             if (!repos(req).some(x => x.toLowerCase() === repo.toLowerCase())) throw new Error('Add this repository to Kimi trusted repositories first.');
             if (!REPO_RE.test(repo) || repo.includes('..')) throw new Error('Invalid repository.');
-            const rel = safeRelative(file);
+            const rel = safeRelative(file, true);
             if (!rel || !isReadableFile(rel) || SECRET_NAME.test('/' + rel)) throw new Error('This file is not available to Kimi.');
             const url = 'https://api.github.com/repos/' + repo.split('/').map(encodeURIComponent).join('/') + '/contents/' + rel.split('/').map(encodeURIComponent).join('/');
             const response = await fetch(url, { headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ZenithTavern-Kimi' } });
