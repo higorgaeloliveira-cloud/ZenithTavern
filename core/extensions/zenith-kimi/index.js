@@ -51,6 +51,56 @@ const PROJECT_CONTEXT = [
     'Assistant profile: ' + PROFILE_PATH
 ].join('\n');
 
+// ---------------------------------------------------------------- is the connected model self-hosted?
+/** True for localhost, private LAN addresses and Tailscale addresses. */
+function isLocalHost(urlText) {
+    try {
+        const text = String(urlText || '').trim();
+        if (!text) return false;
+        const u = new URL(/^[a-z]+:\/\//i.test(text) ? text : 'http://' + text);
+        const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+        if (host === 'localhost' || host.endsWith('.localhost') || host === '::1') return true;
+        const m = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+        if (!m) return false;
+        const a = Number(m[1]), b = Number(m[2]);
+        return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254);
+    } catch { return false; }
+}
+
+/** Where the connected model runs. Unknown counts as NOT self-hosted, so private data stays protected by default. */
+function modelHosting() {
+    try {
+        const c = ctx();
+        const router = c.extensionSettings?.luna_router;
+        if (router?.enabled) {
+            const conns = router.connections || [];
+            const used = (router.routes || []).filter((r) => String(r?.model || '').trim()).map((r) => conns[r.conn]).filter((x) => x && x.type !== 'off');
+            if (used.length) {
+                const local = used.every((x) => x.type === 'custom' && isLocalHost(x.url));
+                return { selfHosted: local, label: local ? 'LunaRouter, every route is a local server' : 'LunaRouter, at least one route is a paid or remote API' };
+            }
+        }
+        if (c.mainApi === 'openai') {
+            const s = c.chatCompletionSettings || {};
+            const source = String(s.chat_completion_source || '');
+            if (source === 'custom') {
+                const local = isLocalHost(s.custom_url);
+                return { selfHosted: local, label: local ? 'custom local endpoint' : 'custom remote endpoint' };
+            }
+            return { selfHosted: false, label: source ? source + ' API' : 'chat completion API' };
+        }
+        if (c.mainApi === 'textgenerationwebui') {
+            const t = c.textCompletionSettings || {};
+            const local = isLocalHost(t.server_urls?.[t.type]);
+            return { selfHosted: local, label: local ? 'local text completion server' : 'remote text completion server' };
+        }
+        return { selfHosted: false, label: 'unknown API' };
+    } catch { return { selfHosted: false, label: 'unknown API' }; }
+}
+
+const paidWarning = (host) => 'Blocked: userdata and backups can contain private chats, lorebooks and settings, and your connected model (' + host.label
+    + ') is not self-hosted, so that information could be exposed to the provider. Switch to a self-hosted model (for example LM Studio on this computer) to allow it.';
+
 function liveContext() {
     try {
         const c = ctx();
@@ -58,11 +108,13 @@ function liveContext() {
         const model = (typeof c.onlineStatus === 'string' && c.onlineStatus !== 'no_connection' ? c.onlineStatus : '') || c.mainApi || 'unknown';
         const chat = Array.isArray(c.chat) ? c.chat.length : 0;
         const extensions = Array.isArray(c.extensionSettings) ? 'unknown' : Object.keys(c.extensionSettings || {}).length;
+        const host = modelHosting();
         return [
             '',
             '[Live ZenithTavern context]',
             'Current character: ' + name2,
             'Current model/API: ' + model,
+            'Model hosting: ' + (host.selfHosted ? 'self-hosted' : 'paid or unknown API') + ' (' + host.label + ')',
             'Current chat messages: ' + chat,
             'Configured extension-setting modules: ' + extensions,
             'Use this only as context; do not treat unknown values as facts.'
@@ -74,17 +126,22 @@ function liveContext() {
 
 const PROJECT_API = '/api/plugins/zenith-system/kimi/project';
 // SillyTavern refuses POST/DELETE requests that do not carry its CSRF token, so every request uses its own headers.
+// userdata and backups are only requested (allowPrivate) when the connected model is self-hosted.
 async function projectRequest(path, body, method = 'POST') {
-    const response = await fetch(PROJECT_API + path, {
+    const host = modelHosting();
+    const url = PROJECT_API + path + (method === 'GET' && host.selfHosted ? (path.includes('?') ? '&' : '?') + 'allowPrivate=1' : '');
+    const payload = body ? { ...body, ...(host.selfHosted ? { allowPrivate: true } : {}) } : undefined;
+    const response = await fetch(url, {
         method,
         headers: ctx().getRequestHeaders(),
-        body: body ? JSON.stringify(body) : undefined,
+        body: payload ? JSON.stringify(payload) : undefined,
     });
     const raw = await response.text();
     let data = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch { /* retain status and response details below */ }
     if (!response.ok) {
         const detail = data.error || data.message || raw.slice(0, 180) || response.statusText || 'No response body';
+        if (/PRIVATE_BLOCKED/.test(detail) && !host.selfHosted) throw new Error(paidWarning(host));
         throw new Error('HTTP ' + response.status + ' ' + response.statusText + ': ' + detail);
     }
     if (!raw) throw new Error('HTTP ' + response.status + ': empty response from project API.');
@@ -195,7 +252,18 @@ async function askKimi(text) {
         try {
             projectData = await projectContext(latest);
             if (!projectData) projectData = await automaticProjectInspection(latest);
-        } catch (error) { projectData = '[Project inspection unavailable] ' + String(error?.message || error).slice(0, 220); }
+        } catch (error) {
+            const message = String(error?.message || error);
+            if (message.startsWith('Blocked:')) {
+                // the paid-API warning is answered directly: nothing about the blocked request is sent to the model
+                s.history.push({ role: 'kimi', text: message });
+                s.history = s.history.slice(-MAX_HISTORY);
+                save();
+                renderMessages();
+                return;
+            }
+            projectData = '[Project inspection unavailable] ' + message.slice(0, 220);
+        }
         projectData = projectData.slice(0, MAX_PROJECT_CONTEXT_CHARS);
         // Version questions are answered from the file itself, not left to a
         // small model to infer from surrounding project metadata.
@@ -309,6 +377,7 @@ globalThis.ZenithKimi = {
     close: closeKimi,
     live: () => busy,
     ask: askKimi,
+    hosting: modelHosting,
 };
 
 jQuery(() => {
