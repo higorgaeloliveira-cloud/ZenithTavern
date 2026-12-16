@@ -1,6 +1,15 @@
 {
-  "version": "5.5.3",
+  "version": "6.5.3",
   "history": [
+    {
+      "version": "6.5.3",
+      "kinds": [
+        "major",
+        "internal"
+      ],
+      "note": "Kimi reads userdata and backups only when a self-hosted model is connected (a paid API gets a warning instead). Fixed a syntax error in the Kimi project plugin that stopped the whole Zenith System server plugin from loading, the GitHub file comparison hashes, the missing CSRF headers on Kimi's project requests, the local search coverage and the live model context.",
+      "date": "2026-12-14"
+    },
     {
       "version": "5.5.3",
       "kinds": [
@@ -664,5 +673,5 @@
       "date": "2026-11-22"
     }
   ],
-  "released": "2026-12-07"
+  "released": "2026-12-14"
 }
